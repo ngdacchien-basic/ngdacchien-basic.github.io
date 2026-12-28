@@ -85,6 +85,13 @@
                     <button onclick="showFullDatabaseOverview()" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded w-full transition font-medium flex items-center justify-center gap-1">
                         <i class="fa-solid fa-server"></i> Tổng quan toàn bộ CSDL
                     </button>
+
+                    <button id="btn-export-sql" style="background:#2563eb;color:#fff;padding:8px 12px;border-radius:6px;border:none;cursor:pointer;">
+                      ⬇️ Tải toàn bộ Data (SQL)
+                    </button>
+                    <script>
+                      document.getElementById('btn-export-sql').addEventListener('click', exportToSQL);
+                    </script>
                 </div>
             </div>
 
@@ -717,6 +724,45 @@
                 toast.classList.add('translate-y-20', 'opacity-0');
             }, 3000);
         }
+
+        // Hàm chuyển giá trị JS sang chuỗi SQL an toàn
+function toSqlValue(val) {
+  if (val === null || val === undefined) return 'NULL';
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+  if (typeof val === 'object') {
+    return `'${JSON.stringify(val).replace(/'/g, "''")}'`;
+  }
+  return `'${String(val).replace(/'/g, "''")}'`;
+}
+
+async function exportToSQL() {
+  let sqlContent = `-- Backup Supabase - ${new Date().toISOString()}\n\n`;
+
+  for (const table of TABLES_TO_EXPORT) {
+    const rows = await fetchAllRows(table);
+    sqlContent += `-- ===== BẢNG: ${table} (${rows.length} dòng) =====\n`;
+
+    if (rows.length === 0) {
+      sqlContent += `-- (Không có dữ liệu)\n\n`;
+      continue;
+    }
+
+    const columns = Object.keys(rows[0]);
+    const colList = columns.map(c => `"${c}"`).join(', ');
+
+    // Xóa dữ liệu cũ trước khi chèn (tùy chọn, bỏ nếu không muốn ghi đè)
+    sqlContent += `TRUNCATE TABLE public."${table}" CASCADE;\n`;
+
+    for (const row of rows) {
+      const values = columns.map(c => toSqlValue(row[c])).join(', ');
+      sqlContent += `INSERT INTO public."${table}" (${colList}) VALUES (${values});\n`;
+    }
+    sqlContent += `\n`;
+  }
+
+  const dateStr = new Date().toISOString().slice(0, 10);
+  downloadFile(sqlContent, `supabase_backup_${dateStr}.sql`, 'text/plain');
+}
     </script>
 </body>
 </html>
